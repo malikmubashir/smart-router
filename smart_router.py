@@ -71,12 +71,15 @@ class ModelConfig:
 
 
 DEFAULT_MODELS = {
-    # ── Local (Ollama) ──
-    "ollama-qwen": ModelConfig(
-        name="Qwen 2.5 7B (Local)",
+    # ── Local (Ollama) — reflects models actually installed on the target Mac ──
+    # v2: switched default small model from Qwen 2.5 7B to Gemma 4 e4b (8B) for
+    # snappier first-token on short transformation tasks. CodeLlama dropped — not
+    # installed in the current stack; gemma4:31b takes its slot for heavy local work.
+    "ollama-gemma-small": ModelConfig(
+        name="Gemma 4 e4b 8B (Local, fast)",
         tier=ModelTier.LOCAL_FAST,
         endpoint="http://localhost:11434/api/chat",
-        model_id="qwen2.5:7b",
+        model_id="gemma4:e4b",
         cost_per_1k_input=0.0,
         cost_per_1k_output=0.0,
         max_context=32768,
@@ -91,14 +94,14 @@ DEFAULT_MODELS = {
         max_context=32768,
         supports_tools=True,
     ),
-    "ollama-codellama": ModelConfig(
-        name="CodeLlama 13B (Local)",
+    "ollama-gemma-large": ModelConfig(
+        name="Gemma 4 31B (Local, heavy)",
         tier=ModelTier.LOCAL_HEAVY,
         endpoint="http://localhost:11434/api/chat",
-        model_id="codellama:13b",
+        model_id="gemma4:31b",
         cost_per_1k_input=0.0,
         cost_per_1k_output=0.0,
-        max_context=16384,
+        max_context=32768,
     ),
 
     # ── Cloud Cheap ──
@@ -174,6 +177,7 @@ TASK_PATTERNS: dict[TaskCategory, list[str]] = {
     TaskCategory.FORMATTING: [
         r"\b(format|reformat|indent|prettify|clean up|markdown|restructure)\b",
         r"\b(convert to|change format|fix formatting|beautify)\b",
+        r"\b(tabulate|to bullets?|bullet points?|to table|as a table)\b",
     ],
     TaskCategory.TRANSLATION: [
         r"\b(translate|traduire|traduction|ترجم[ہھ])\b",
@@ -184,8 +188,10 @@ TASK_PATTERNS: dict[TaskCategory, list[str]] = {
         r"\b(scrape|harvest|collect from)\b",
     ],
     TaskCategory.SUMMARIZATION: [
-        r"\b(summarize|summarise|summary|tldr|résumé|condense|brief)\b",
+        r"\b(summarize|summarise|summary|tldr|tl;dr|résumé|condense|brief)\b",
         r"\b(key points|main takeaways|overview of)\b",
+        r"\b(minutes of|meeting notes|procès.?verbal|compte.?rendu)\b",
+        r"\b(one.?pager|readout|debrief|recap|executive recap)\b",
     ],
     TaskCategory.SIMPLE_QA: [
         r"\b(what is|who is|when did|where is|how many|define)\b",
@@ -203,11 +209,15 @@ TASK_PATTERNS: dict[TaskCategory, list[str]] = {
     TaskCategory.WRITING_DRAFT: [
         r"\b(draft|brainstorm|rough version|first pass|outline)\b",
         r"\b(ideas for|sketch out|initial thoughts)\b",
+        r"\b(rewrite|rephrase|reword|shorten|expand|proofread|correct the)\b",
+        r"\b(subject line|headline|tagline|title for)\b",
     ],
     TaskCategory.WRITING_FINAL: [
         r"\b(polish|finalize|client.?facing|board.?level|publication)\b",
         r"\b(motivation letter|executive summary|formal report)\b",
         r"\b(professional email|lettre de motivation)\b",
+        r"\b(board pack|steering committee|comité de pilotage|copil)\b",
+        r"\b(kpi report|status report|monthly report|quarterly report)\b",
     ],
     TaskCategory.ANALYSIS: [
         r"\b(analyze|analyse|compare|benchmark|evaluate|assess)\b",
@@ -228,19 +238,23 @@ TASK_PATTERNS: dict[TaskCategory, list[str]] = {
     ],
 }
 
-# Category → Default model tier mapping
+# Category → Default model tier mapping.
+# v2 policy: local-first. Ollama handles everything transformation-shaped
+# (formatting, extraction, translation, summarization, simple QA, drafting).
+# Kimi moves to fallback for when local is cold or fails. Claude only for
+# judgment-heavy work (analysis, complex code, final writing, strategy, vision).
 CATEGORY_ROUTING: dict[TaskCategory, list[str]] = {
-    # Tier 1: Free local models — commodity tasks
-    TaskCategory.FORMATTING:     ["ollama-qwen", "ollama-gpt-oss"],
-    TaskCategory.EXTRACTION:     ["ollama-gpt-oss", "ollama-qwen"],
-    TaskCategory.SIMPLE_QA:      ["ollama-gpt-oss", "kimi-k2.5"],
-    TaskCategory.CONVERSATION:   ["ollama-gpt-oss", "kimi-k2.5"],
+    # Tier 1: Free local models — commodity transformation
+    TaskCategory.FORMATTING:     ["ollama-gemma-small", "ollama-gpt-oss"],
+    TaskCategory.EXTRACTION:     ["ollama-gpt-oss", "ollama-gemma-small"],
+    TaskCategory.SIMPLE_QA:      ["ollama-gemma-small", "ollama-gpt-oss", "kimi-k2.5"],
+    TaskCategory.CONVERSATION:   ["ollama-gemma-small", "ollama-gpt-oss", "kimi-k2.5"],
 
-    # Tier 2: Local heavy or cloud cheap — moderate tasks
-    TaskCategory.TRANSLATION:    ["kimi-k2.5", "ollama-gpt-oss"],
-    TaskCategory.SUMMARIZATION:  ["kimi-k2.5", "ollama-gpt-oss"],
-    TaskCategory.CODE_SIMPLE:    ["ollama-codellama", "ollama-gpt-oss"],
-    TaskCategory.WRITING_DRAFT:  ["kimi-k2.5", "ollama-gpt-oss"],
+    # Tier 2: Local first, cloud cheap as fallback
+    TaskCategory.TRANSLATION:    ["ollama-gemma-small", "ollama-gpt-oss", "kimi-k2.5"],
+    TaskCategory.SUMMARIZATION:  ["ollama-gemma-small", "ollama-gpt-oss", "kimi-k2.5"],
+    TaskCategory.CODE_SIMPLE:    ["ollama-gpt-oss", "ollama-gemma-large", "claude-haiku"],
+    TaskCategory.WRITING_DRAFT:  ["ollama-gemma-small", "ollama-gpt-oss", "kimi-k2.5"],
 
     # Tier 3: Claude Haiku/Sonnet — quality matters
     TaskCategory.ANALYSIS:       ["claude-haiku", "claude-sonnet"],
@@ -523,7 +537,7 @@ def load_metrics(last_n: int = 0) -> list[dict]:
 app = FastAPI(
     title="Smart Router Proxy",
     description="Task-aware multi-model routing for Dr. Mubashir's AI stack",
-    version="1.0.0",
+    version="2.0.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -531,6 +545,34 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def _warmup_local_models() -> None:
+    """
+    v2: preload the LOCAL_FAST model so the first user call doesn't pay the
+    cold-start tax (which on Ollama can be 3-8s for an 8B). Fire-and-forget
+    intent: we log and move on if it fails — the router must come up either
+    way. Controlled by SMART_ROUTER_WARMUP=0 to skip (useful for CI).
+    """
+    if os.getenv("SMART_ROUTER_WARMUP", "1") == "0":
+        log.info("Warmup disabled by SMART_ROUTER_WARMUP=0")
+        return
+    target = DEFAULT_MODELS.get("ollama-gemma-small")
+    if not target or not target.enabled:
+        log.info("Warmup skipped: ollama-gemma-small not available")
+        return
+    try:
+        log.info(f"Warming up {target.name} ({target.model_id}) ...")
+        await call_ollama(
+            target,
+            [{"role": "user", "content": "ok"}],
+            temperature=0.0,
+            max_tokens=4,
+        )
+        log.info(f"Warmup complete for {target.model_id}")
+    except Exception as e:
+        log.warning(f"Warmup failed (non-fatal): {e}")
 
 
 class ChatRequest(BaseModel):
@@ -901,7 +943,8 @@ setInterval(refresh, 10000);
 
 if __name__ == "__main__":
     port = int(os.getenv("SMART_ROUTER_PORT", "8100"))
-    log.info(f"Starting Smart Router on port {port}")
+    log.info(f"Starting Smart Router v2.0.0 on port {port}")
+    log.info("Policy: local-first (Ollama) for transformation, Claude for judgment")
     log.info(f"Dashboard: http://localhost:{port}/dashboard")
     log.info(f"API: http://localhost:{port}/v1/chat/completions")
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")

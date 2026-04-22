@@ -1,6 +1,21 @@
 # Smart Router Proxy
 
-**Task-aware multi-model routing for AI workloads.** Automatically classifies prompts by complexity and routes them to the cheapest model that can handle the job. Save your premium API credits for work that actually needs them.
+**v2.0.0** — Task-aware multi-model routing for AI workloads. Classifies prompts by complexity and routes them to the cheapest capable model. Save your premium API credits for work that actually needs them.
+
+## What's new in v2.0
+
+**Local-first by default.** Transformation-shaped work (formatting, extraction, translation, summarization, simple QA, first drafts) now goes to Ollama before Kimi. v1 flipped this the other way — v2 prefers free local inference when it's good enough, and only falls through to cloud when local is unavailable.
+
+**New default Ollama models.** Dropped `qwen2.5:7b` and `codellama:13b` (not part of the current stack); added `gemma4:e4b` (8B, LOCAL_FAST) and `gemma4:31b` (LOCAL_HEAVY). `gpt-oss:20b` remains for balanced reasoning at Q4.
+
+**Startup warmup.** The router preloads the LOCAL_FAST model on boot with a tiny prompt so the first real request doesn't pay the 3-8s cold-start tax. Set `SMART_ROUTER_WARMUP=0` to disable.
+
+**Consultant-oriented keyword patterns.** Added triggers for realistic knowledge-worker phrasing: *minutes of*, *meeting notes*, *procès verbal*, *one-pager*, *readout*, *debrief*, *board pack*, *steering committee*, *comité de pilotage*, *KPI report*, *status report*, *rewrite*, *rephrase*, *proofread*, *subject line*, *tabulate*, *bullet points*.
+
+**Version banner.** Startup log now announces `Smart Router v2.0.0` and the active policy.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list.
+
 
 ```
 ┌──────────────┐     ┌─────────────────┐     ┌──────────────────────┐
@@ -32,7 +47,8 @@ One OpenAI-compatible endpoint. Drop it in as your `base_url`. The router:
 | Task Category | Default Route | Why |
 |---|---|---|
 | Formatting, extraction, simple Q&A | Ollama local (free) | Commodity work |
-| Translation, summaries, first drafts | Kimi cloud / Ollama | Good enough quality |
+| Translation, summaries, first drafts | Ollama local (Kimi fallback) | Good enough quality, free first |
+| Simple code | Ollama gpt-oss / Haiku | Local reasons decently at 20B |
 | Complex code, polished writing, analysis | Claude Haiku / Sonnet | Quality matters |
 | Strategy, board-level reasoning | Claude Opus | Worth the cost |
 | Vision (image analysis) | Claude Haiku+ | Requires multimodal |
