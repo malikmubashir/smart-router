@@ -16,6 +16,26 @@
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list.
 
+## v2.1.0 — MCP companion bridge added
+
+The repo now ships a second artifact in [`mcp-bridge/`](mcp-bridge/): a Node.js
+MCP server that exposes seven task-specific local-Ollama tools to Claude Code
+and other MCP clients. Where the Smart Router is a *proxy* that makes routing
+decisions on its own, the MCP bridge is the *dual*: it lets Claude decide when
+to delegate a subtask to a local model.
+
+Seven tools: `ollama_summarize`, `ollama_translate`, `ollama_extract`,
+`ollama_format`, `ollama_rewrite`, `ollama_proofread`, `ollama_generate`.
+Each points at the right model (`gemma4:e4b` for fast transformation,
+`gpt-oss:20b` for reasoning and structured extraction).
+
+Usage logging writes JSONL to `~/.claude/logs/ollama-bridge.log`; the review
+script at [`tools/ollama-bridge-review.py`](tools/ollama-bridge-review.py)
+aggregates it into calls-per-tool, p50/p95 latency, and a rough "avoided cost
+vs Sonnet" estimate.
+
+Install and wiring instructions in [`mcp-bridge/README.md`](mcp-bridge/README.md).
+
 
 ```
 ┌──────────────┐     ┌─────────────────┐     ┌──────────────────────┐

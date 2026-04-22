@@ -32,3 +32,11 @@ metrics.jsonl
 # Secrets
 .env
 *.key
+
+# Node (for mcp-bridge)
+node_modules/
+package-lock.json
+
+# Logs
+*.log
+.claude/logs/

@@ -3,6 +3,28 @@
 All notable changes to Smart Router Proxy are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-04-22
+
+### Added
+- **MCP companion bridge** at `mcp-bridge/`. Node.js MCP server exposing seven task-specific local-Ollama tools to Claude Code and other MCP clients:
+  - `ollama_summarize` (gpt-oss:20b) for meeting notes, transcripts, long docs
+  - `ollama_translate` (gemma4:e4b) for EN/FR/UR/AR/DE/ES/IT
+  - `ollama_extract` (gpt-oss:20b) for structured JSON extraction
+  - `ollama_format` (gemma4:e4b) for markdown/table/bullets reformatting
+  - `ollama_rewrite` (gemma4:e4b) for shortening, expanding, register changes
+  - `ollama_proofread` (gemma4:e4b) for grammar and spelling (EN/FR)
+  - `ollama_generate` for freeform fallback (fast or heavy tier)
+- **JSONL usage logging** in the MCP bridge. Every tool call writes one line to `~/.claude/logs/ollama-bridge.log` with tool, model, duration, input/output char counts, status. Path override via `OLLAMA_BRIDGE_LOG`.
+- **Review script** at `tools/ollama-bridge-review.py`. Aggregates the log into calls per tool, p50/p95 latency, input/output volume, and avoided-cost estimate vs Claude Sonnet baseline.
+- Env overrides for the MCP bridge: `OLLAMA_URL`, `OLLAMA_FAST_MODEL`, `OLLAMA_HEAVY_MODEL`.
+
+### Why a second artifact
+The Smart Router (proxy at `smart_router.py`) decides routing itself and presents one OpenAI-compatible endpoint. The MCP bridge is the dual: Claude decides when to call each tool. Both approaches are legitimate, they solve different problems. The router is better when you don't want the orchestrating model to know about local inference. The MCP bridge is better when you trust the orchestrator to delegate precisely.
+
+### Backward compatibility
+- MCP bridge accepts the v1 tool name `generate` and routes to the fast model. No existing caller needs to change.
+- Smart Router behavior unchanged from v2.0.0.
+
 ## [2.0.0] - 2026-04-22
 
 ### Changed

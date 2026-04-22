@@ -1,0 +1,13 @@
+{
+  "name": "ollama-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP server bridge for Ollama",
+  "main": "server.js",
+  "type": "module",
+  "dependencies": {
+    "node-fetch": "^3.3.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
