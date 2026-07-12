@@ -3,6 +3,33 @@
 All notable changes to Smart Router Proxy are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0] - 2026-07-12
+
+### Added
+- `ROUTING-POLICY.md`: two-gate delegation policy. Gate 1: the frontier model
+  (Claude Fable 5 / Opus 4.8) analyses every prompt and splits strategic/design
+  work (kept) from mechanical heavy lifting (delegated). Gate 2: the router
+  enforces via expanded keyword rules.
+- `deploy/`: snapshot of the live deployment (router.py + config.yaml) as
+  actually running, distinct from the generic library at repo root.
+- Routing rules v3: claude_only list extended with strategy/design/governance
+  terms (strategy, roadmap, architecture, system design, business case, board,
+  compliance, security review, ...); ollama list extended with code heavy
+  lifting (boilerplate, scaffold, unit test, regex, sql draft, api stub, ...).
+
+### Changed
+- Main local model: gpt-oss:20b -> glm-flash-16k (GLM-4.7-Flash q4_K_M, num_ctx
+  pinned to 16K for 24GB Apple Silicon). gpt-oss:20b demoted to fallback;
+  dead cloud fallback (kimi-k2.5:cloud) removed.
+- `call_ollama` now uses Ollama's native `/api/chat` with `think: false` and
+  adapts the response to OpenAI shape. Fixes runner crashes on Ollama 0.31.x
+  caused by runaway thinking chains, and removes thinking-token waste.
+- Ollama timeout 120s -> 240s to absorb cold model loads.
+
+### Removed
+- The seven task-specific ollama_* MCP tools referenced in 2.1.0 docs are not
+  part of the live deployment; the single `generate` tool is canonical.
+
 ## [2.1.0] - 2026-04-22
 
 ### Added

@@ -1,0 +1,127 @@
+# Smart Router Configuration — v3 (2026-07-12)
+# Two-gate model: Claude (Fable 5 / Opus 4.8) analyses every prompt and decides
+# what to delegate; this router is the enforcement gate. Strategic & design work
+# passes through to Claude; mechanical heavy lifting runs locally.
+
+ollama:
+  base_url: "http://localhost:11434"
+  model: "glm-flash-16k"          # GLM-4.7-Flash q4, 16K ctx (tuned for 24GB M4)
+  fast_model: "gemma4:e4b"        # small/fast model for short transformation tasks
+  fallback_model: "gpt-oss:20b"   # local fallback (cloud subscription inactive)
+  timeout: 240
+  warmup_on_start: true
+
+proxy:
+  host: "127.0.0.1"
+  port: 8434
+  log_file: "router.log"
+  metrics_file: "metrics.jsonl"
+
+routing:
+  # Gate 2: phrases that force Claude (strategy, design, judgment, governance).
+  # Checked FIRST — a match here always wins over ollama hints.
+  claude_only_phrases:
+    # judgment & reasoning
+    - "analyze"
+    - "analyse"
+    - "evaluate"
+    - "assess"
+    - "decide"
+    - "recommend"
+    - "what do you think"
+    - "which is better"
+    - "pros and cons"
+    - "tradeoff"
+    - "trade-off"
+    - "root cause"
+    - "should we"
+    - "critique"
+    - "second opinion"
+    - "challenge my"
+    - "sanity check"
+    - "devil's advocate"
+    - "diagnose"
+    - "prioritize"
+    - "prioritise"
+    # strategy & design
+    - "strategy"
+    - "strategic"
+    - "roadmap"
+    - "architecture"
+    - "architect"
+    - "design decision"
+    - "system design"
+    - "design review"
+    - "technology selection"
+    - "build or buy"
+    - "target operating model"
+    - "business case"
+    # governance, risk, security, stakeholders
+    - "review for risk"
+    - "risk assessment"
+    - "security review"
+    - "compliance"
+    - "governance"
+    - "legal"
+    - "audit finding"
+    - "board"
+    - "steering committee"
+    - "stakeholder"
+    - "negotiat"
+
+  # Phrases that clearly suit Ollama (mechanical transformation / generation)
+  ollama_phrases:
+    # text transforms
+    - "summarize"
+    - "summarise"
+    - "translate"
+    - "rewrite"
+    - "rephrase"
+    - "reword"
+    - "draft"
+    - "shorten"
+    - "expand"
+    - "proofread"
+    - "correct the"
+    - "extract"
+    - "list "
+    - "outline"
+    - "format"
+    - "convert"
+    - "tabulate"
+    - "bullet"
+    - "clean up"
+    - "simplify"
+    - "title"
+    - "subject line"
+    - "meeting notes"
+    - "minutes of"
+    - "enumerate"
+    - "generate variants"
+    - "transcribe"
+    - "caption"
+    - "headline"
+    - "tldr"
+    - "tl;dr"
+    - "one-liner"
+    - "glossary"
+    - "checklist"
+    - "flashcard"
+    # code heavy lifting
+    - "boilerplate"
+    - "scaffold"
+    - "unit test"
+    - "test cases"
+    - "regex"
+    - "sql query"
+    - "sql draft"
+    - "api stub"
+    - "docstring"
+    - "type hints"
+    - "parse"
+    - "template"
+
+  # Policy
+  default_route: "ollama"          # Claude already chose to delegate; default local
+  short_prompt_word_limit: 300     # under this -> fast_model, else -> model
+  max_ollama_output_tokens: 4096
