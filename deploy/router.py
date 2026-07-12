@@ -41,6 +41,9 @@ OLLAMA_URL = CFG["ollama"]["base_url"]
 OLLAMA_MODEL = CFG["ollama"]["model"]
 OLLAMA_FAST = CFG["ollama"].get("fast_model", OLLAMA_MODEL)
 OLLAMA_TIMEOUT = CFG["ollama"]["timeout"]
+_CLS_CFG = CFG.get("classifier", {})
+CLASSIFIER_ENABLED = _CLS_CFG.get("enabled", True)
+CLASSIFIER_TIMEOUT = _CLS_CFG.get("timeout", 30)
 WARMUP_ON_START = CFG["ollama"].get("warmup_on_start", False)
 
 PROXY_HOST = CFG["proxy"]["host"]
@@ -86,13 +89,61 @@ def _last_user_text(messages: list[dict]) -> str:
     return ""
 
 
-def classify(messages: list[dict]) -> dict:
+_CLASSIFIER_SYSTEM = (
+    "You are a routing classifier. Read the user's request and decide if it is "
+    "STRATEGIC or MECHANICAL.\n"
+    "STRATEGIC = requires judgment: analysis, evaluation, recommendations, "
+    "decisions, tradeoffs, architecture or system design, strategy, planning, "
+    "prioritisation, risk/security/compliance/governance/legal matters, "
+    "stakeholder-sensitive or board-level writing, root-cause diagnosis, or "
+    "anything ambiguous.\n"
+    "MECHANICAL = transformation of given material or routine generation: "
+    "summarizing, extracting, translating, reformatting, rewriting, proofreading, "
+    "drafting boilerplate text or code, unit tests, regex, SQL, templates, "
+    "parsing, listing, converting.\n"
+    "Answer with exactly one word: STRATEGIC or MECHANICAL. Nothing else."
+)
+
+
+async def _semantic_route(text: str) -> str | None:
+    """Concept-level classification using the local tier model that would run
+    the task anyway (avoids model-swap thrash on unified memory).
+    Returns 'passthrough' | 'ollama' | None (classifier unavailable)."""
+    model = OLLAMA_FAST if len(text.split()) <= SHORT_WORD_LIMIT else OLLAMA_MODEL
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": _CLASSIFIER_SYSTEM},
+            {"role": "user", "content": text[:4000]},
+        ],
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0, "num_predict": 8},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=CLASSIFIER_TIMEOUT) as client:
+            resp = await client.post(f"{OLLAMA_URL}/api/chat", json=payload)
+            resp.raise_for_status()
+            verdict = resp.json().get("message", {}).get("content", "").strip().upper()
+        if "STRATEGIC" in verdict:
+            return "passthrough"
+        if "MECHANICAL" in verdict:
+            return "ollama"
+        log.warning("Semantic classifier returned unparseable verdict: %r", verdict)
+        return None
+    except (httpx.HTTPError, httpx.ConnectError) as exc:
+        log.warning("Semantic classifier failed: %s", exc)
+        return None
+
+
+async def classify(messages: list[dict]) -> dict:
     """
     Return {'route': 'ollama'|'passthrough', 'reason': str, 'model': str|None}.
-    Rules, in order:
-      1. Any claude_only phrase anywhere    → passthrough (judgment wins)
-      2. Any ollama phrase in last user msg → ollama
-      3. default_route                      → ollama or passthrough
+    Rules, in order (v4 — concept-based):
+      1. Any claude_only phrase anywhere     → passthrough (fast path, judgment wins)
+      2. Any ollama phrase in last user msg  → ollama (fast path)
+      3. Semantic classification (local LLM) → STRATEGIC=passthrough / MECHANICAL=ollama
+      4. default_route                       → ollama or passthrough
 
     Model pick: short prompts (<= SHORT_WORD_LIMIT words) → fast_model,
     otherwise → main model.
@@ -110,6 +161,14 @@ def classify(messages: list[dict]) -> dict:
         if kw in last:
             model = OLLAMA_FAST if len(last.split()) <= SHORT_WORD_LIMIT else OLLAMA_MODEL
             return {"route": "ollama", "reason": f"ollama_hint:{kw}", "model": model}
+
+    if CLASSIFIER_ENABLED and last.strip():
+        verdict = await _semantic_route(_last_user_text(messages))
+        if verdict == "passthrough":
+            return {"route": "passthrough", "reason": "semantic:strategic", "model": None}
+        if verdict == "ollama":
+            model = OLLAMA_FAST if len(last.split()) <= SHORT_WORD_LIMIT else OLLAMA_MODEL
+            return {"route": "ollama", "reason": "semantic:mechanical", "model": model}
 
     if DEFAULT_ROUTE == "ollama":
         model = OLLAMA_FAST if len(last.split()) <= SHORT_WORD_LIMIT else OLLAMA_MODEL
@@ -277,7 +336,7 @@ async def chat_completions(request: Request):
     messages = body.get("messages", [])
     model_requested = body.get("model", "unknown")
 
-    decision = classify(messages)
+    decision = await classify(messages)
     route = decision["route"]
     reason = decision["reason"]
     model = decision["model"]
@@ -348,7 +407,7 @@ async def chat_completions(request: Request):
 async def anthropic_messages(request: Request):
     body = await request.json()
     messages = body.get("messages", [])
-    decision = classify(messages)
+    decision = await classify(messages)
     route = decision["route"]
     reason = decision["reason"]
     model = decision["model"]

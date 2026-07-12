@@ -1,12 +1,26 @@
 # Hybrid Routing Policy: Claude + Ollama via Smart Router
-_v3 — 2026-07-12. Supersedes v2 (the seven ollama_* tools no longer exist)._
+_v4 — 2026-07-12. Concept-based routing. Supersedes v2/v3 (the seven ollama_*
+tools no longer exist)._
 
-## Two-Gate Delegation Model
-Gate 1 — Claude (Fable 5 / Opus 4.8) analyses EVERY prompt before any work starts.
-Split it into strategic/judgment parts (keep) and mechanical parts (delegate).
-Gate 2 — Smart Router (127.0.0.1:8434) re-checks every delegated request against
-keyword rules and returns passthrough if it detects judgment work. Claude decides;
-the router enforces.
+## CEO Model: Decide, Delegate, Review
+Claude (Fable 5 / Opus 4.8) is the decision maker — and like a good CEO, it does
+NOT do the work itself. For every prompt:
+1. ANALYSE — understand intent, decompose into subtasks.
+2. DELEGATE BY DEFAULT — every mechanical subtask goes to the local workforce
+   via `mcp__ollama-bridge__generate`. Claude executes a subtask personally only
+   when it is genuinely judgment-level (strategy, design, evaluation, sensitive
+   writing) or when delegation has already failed once.
+3. REVIEW & INTEGRATE — Claude quality-checks all delegated output, repairs weak
+   sections, owns the final answer. Reviewing costs a fraction of generating.
+If in doubt whether a subtask is mechanical: delegate it and review. Fable 5
+tokens are spent on decisions and review, not on production.
+
+## Two Gates, Both Concept-Based
+Gate 1 — Claude's own analysis (above). This is the primary intelligence.
+Gate 2 — Smart Router (127.0.0.1:8434) checks every delegated request:
+unambiguous keyword fast-paths first, then a semantic classification by the
+local model (STRATEGIC → passthrough back to Claude, MECHANICAL → run locally).
+Routing is by meaning of the sentence, not by word matching alone.
 
 ## Current Model Stack (local, via Ollama)
 | Tier | Model | Role |

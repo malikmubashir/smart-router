@@ -3,6 +3,23 @@
 All notable changes to Smart Router Proxy are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.0] - 2026-07-12
+
+### Added
+- Concept-based routing (v4). When no keyword fast-path matches, the router
+  asks the local model to classify the request as STRATEGIC or MECHANICAL
+  (sentence/concept level, not word matching). STRATEGIC -> passthrough to
+  Claude; MECHANICAL -> local execution. Classifier runs on the same tier
+  model that would execute the task, so no model-swap thrash on unified memory.
+- `classifier:` config block (enabled, timeout).
+
+### Changed
+- ROUTING-POLICY.md: CEO delegation model. The frontier model (Fable 5 /
+  Opus 4.8) analyses, delegates by default, and reviews; it executes personally
+  only judgment-level subtasks or after a failed delegation. Keyword lists are
+  now fast-paths only; semantic classification is the general case.
+- `classify()` is now async.
+
 ## [2.2.0] - 2026-07-12
 
 ### Added

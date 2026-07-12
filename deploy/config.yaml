@@ -125,3 +125,10 @@ routing:
   default_route: "ollama"          # Claude already chose to delegate; default local
   short_prompt_word_limit: 300     # under this -> fast_model, else -> model
   max_ollama_output_tokens: 4096
+
+# Concept-based classification (v4). When no keyword fast-path matches, the
+# router asks the local tier model (same model that would run the task) to
+# classify the request as STRATEGIC (-> Claude) or MECHANICAL (-> Ollama).
+classifier:
+  enabled: true
+  timeout: 30
